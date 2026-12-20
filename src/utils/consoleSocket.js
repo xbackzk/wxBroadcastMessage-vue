@@ -13,7 +13,10 @@ export function createConsoleSocket(deviceId, handlers) {
     const base = import.meta.env.VITE_API_BASE_URL || '/api'
     const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws'
     const host = base.startsWith('http') ? new URL(base).host : window.location.host
-    socket = new WebSocket(`${scheme}://${host}/ws/console?device_id=${deviceId}`, ['wxb.console', getToken()])
+    let wsBase = import.meta.env.VITE_WS_BASE_URL || `${scheme}://${host}/ws`
+    if (wsBase.startsWith('/')) wsBase = `${scheme}://${window.location.host}${wsBase}`
+    wsBase = wsBase.replace(/\/$/, '')
+    socket = new WebSocket(`${wsBase}/console?device_id=${deviceId}`, ['wxb.console', getToken()])
     socket.binaryType = 'arraybuffer'
     socket.onopen = () => {
       retry = 0

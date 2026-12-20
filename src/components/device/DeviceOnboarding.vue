@@ -131,24 +131,31 @@
         <template v-else-if="step === 2">
           <div class="step-block">
             <div class="block-title">在连着手机的电脑上运行接入向导</div>
+            <div class="download-panel">
+              <div>
+                <div class="download-title">第一步：下载设备代理包</div>
+                <p class="muted">压缩包已经包含 device-agent 程序和手机读取桥 APK，不需要再去项目目录复制代码。下载后解压到任意文件夹。</p>
+              </div>
+              <el-button type="primary" @click="downloadPackage">下载设备代理包（zip）</el-button>
+            </div>
             <div class="tip-box">
-              如果电脑上还没有 <code>agent.toml</code>，向导会依次询问三项：服务端地址、设备 ID（就是设备列表里的数字 ID）和设备令牌（第 2 步「查看设备令牌」里复制）。已有配置时会自动保留，不需要重复输入。
+              解压后进入 <code>wx-agent/device-agent</code> 双击 setup。如果电脑上还没有 <code>agent.toml</code>，向导会依次询问三项：服务端地址（{{ agentBase }}）、设备 ID（就是设备列表里的数字 ID）和设备令牌（第 2 步「查看设备令牌」里复制）。已有配置时会自动保留，不需要重复输入。
             </div>
             <div class="os-grid">
               <div class="os-card">
                 <div class="os-title">macOS</div>
-                <p>双击 <code>device-agent/setup.command</code>，首次会自动准备运行环境。</p>
+                <p>解压后双击 <code>wx-agent/device-agent/setup.command</code>，首次会自动准备运行环境。</p>
                 <p class="muted">以后启动：双击 <code>start-agent.command</code></p>
               </div>
               <div class="os-card">
                 <div class="os-title">Windows</div>
-                <p>双击 <code>device-agent/setup.bat</code>，首次会自动准备运行环境。</p>
+                <p>解压后双击 <code>wx-agent/device-agent/setup.bat</code>，首次会自动准备运行环境。</p>
                 <p class="muted">以后启动：双击 <code>start-agent.bat</code></p>
               </div>
             </div>
           </div>
           <div class="step-block">
-            <div class="block-title">或者用命令行运行</div>
+            <div class="block-title">或者用命令行运行（在解压后的 wx-agent 目录）</div>
             <div class="command-row">
               <pre class="command-block"><code>cd device-agent
 .venv/bin/python -m wxb_agent --config agent.toml --setup</code></pre>
@@ -295,6 +302,13 @@ const findingLabels = {
   font_scale: '字体缩放',
   dark_mode: '深色模式',
   profile_supported: '适配档匹配'
+}
+
+const agentBase = import.meta.env.VITE_AGENT_BASE_URL || 'http://127.0.0.1:8080'
+const downloadUrl = `${import.meta.env.BASE_URL}downloads/wxb-agent.zip`
+
+function downloadPackage() {
+  window.location.href = downloadUrl
 }
 
 const selectedDevice = computed(() => props.devices.find((d) => d.id === props.deviceId) || props.devices[0] || null)
@@ -510,6 +524,31 @@ async function copyCommand() {
   background: var(--wxb-primary-softer);
   color: var(--wxb-text-regular);
   font-size: var(--wxb-font-sm);
+  line-height: 1.6;
+}
+
+.download-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--wxb-primary-border);
+  border-radius: var(--wxb-radius-md);
+  background: var(--wxb-primary-softer);
+}
+
+.download-title {
+  font-size: var(--wxb-font-sm);
+  font-weight: 600;
+  color: var(--wxb-text-primary);
+  margin-bottom: 4px;
+}
+
+.download-panel .muted {
+  margin: 0;
+  display: block;
+  font-size: var(--wxb-font-xs);
   line-height: 1.6;
 }
 

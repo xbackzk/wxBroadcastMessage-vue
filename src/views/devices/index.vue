@@ -3,6 +3,7 @@
     <AppPageCard>
       <template #toolbar>
         <div class="spacer" />
+        <el-button type="primary" plain @click="downloadAgentPackage">下载代理包</el-button>
         <el-button type="primary" plain @click="openGuide">接入向导</el-button>
         <el-button icon="Refresh" @click="load">刷新</el-button>
         <el-button v-if="!readOnly" type="primary" icon="Plus" @click="openForm(null)">新增设备</el-button>
@@ -14,7 +15,10 @@
             <span class="overview-title">设备接入流程</span>
             <span class="overview-sub">非开发人员按 4 步操作：准备手机 → 登记设备 → 电脑向导 → 测试上线</span>
           </div>
-          <el-button type="primary" link @click="openGuide">查看详细向导 →</el-button>
+          <div class="overview-actions">
+            <el-button type="primary" link @click="downloadAgentPackage">下载代理包</el-button>
+            <el-button type="primary" link @click="openGuide">查看详细向导 →</el-button>
+          </div>
         </div>
         <div class="overview-steps">
           <div class="overview-step"><span class="overview-num">1</span><div><b>准备手机</b><small>开启 USB 调试，连接电脑并授权</small></div></div>
@@ -336,6 +340,12 @@ function openGuide() {
   guide.visible = true
 }
 
+const agentDownloadUrl = `${import.meta.env.BASE_URL}downloads/wxb-agent.zip`
+
+function downloadAgentPackage() {
+  window.location.href = agentDownloadUrl
+}
+
 function probeFromGuide(deviceId) {
   const row = rows.value.find((d) => d.id === deviceId)
   if (!row) {
@@ -348,7 +358,8 @@ function probeFromGuide(deviceId) {
 /** 顺手生成一段可以直接粘进 agent.toml 的配置，省得运营手抄 */
 async function showToken(row) {
   const result = await agentToken(row.id)
-  token.snippet = `[server]\nbase_url = "http://127.0.0.1:8080"\n\n[device]\nid = ${result.device_id}\ntoken = "${result.token}"\n\n[adb]\npath = "/Users/zhaoke/Library/Android/sdk/platform-tools/adb"\nserial = "${row.adb_serial || '<adb devices 里的序列号>'}"\n`
+  const agentBase = import.meta.env.VITE_AGENT_BASE_URL || 'http://127.0.0.1:8080'
+  token.snippet = `# 保存到电脑上的 device-agent/agent.toml，然后双击 setup 向导补全 ADB 路径、手机序列号和输入法\n[server]\nbase_url = "${agentBase}"\n\n[device]\nid = ${result.device_id}\ntoken = "${result.token}"\n`
   token.visible = true
 }
 
@@ -420,6 +431,13 @@ onMounted(async () => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-wrap: wrap;
+}
+
+.overview-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   flex-wrap: wrap;
 }
 

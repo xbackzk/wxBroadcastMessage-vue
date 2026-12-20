@@ -7,6 +7,7 @@ export default defineConfig(({ mode }) => {
   const backend = env.VITE_BACKEND_URL || 'http://localhost:8080'
   const proxy = { target: backend, changeOrigin: true }
   return {
+    base: env.VITE_PUBLIC_BASE || '/',
     plugins: [vue()],
     resolve: {
       alias: {

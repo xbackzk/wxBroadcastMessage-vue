@@ -1,5 +1,6 @@
 <template>
   <div class="login-page">
+    <video ref="videoRef" class="login-video" :src="videoSrc" autoplay muted loop playsinline preload="auto"></video>
     <div class="login-card">
       <div class="brand">
         <img :src="wechatLogo" alt="微信" class="brand-logo" />
@@ -50,7 +51,7 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { User, Lock } from '@/components/icons/muiIcons'
 import wechatLogo from '@/assets/wechat-logo.svg'
@@ -60,12 +61,26 @@ const router = useRouter()
 const route = useRoute()
 const store = useUserStore()
 const formRef = ref()
+const videoRef = ref()
 const loading = ref(false)
+const videoSrc = `${import.meta.env.BASE_URL}login-bg.mp4`
 const form = reactive({ username: '', password: '' })
 const rules = {
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
 }
+
+onMounted(async () => {
+  const video = videoRef.value
+  if (!video) return
+  video.muted = true
+  video.volume = 0
+  try {
+    await video.play()
+  } catch {
+    // 浏览器可能等用户首次交互后才允许自动播放，静音循环会继续由 video 元素接管
+  }
+})
 
 /** 登录成功回到来时的页面；直接打开登录页的就去群台账 */
 async function submit() {
@@ -82,23 +97,41 @@ async function submit() {
 
 <style scoped>
 .login-page {
+  position: relative;
   min-height: 100vh;
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: clamp(16px, 3vw, 48px);
-  background: linear-gradient(160deg, #f3f7fd 0%, #ffffff 55%, #eef4fc 100%);
+  overflow: hidden;
+  background: transparent;
+  isolation: isolate;
 }
 
-/* 单卡片居中布局，整体尺寸随视口平滑伸缩 */
+.login-video {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  object-fit: cover;
+  z-index: 0;
+  pointer-events: none;
+  background: #0b1730;
+}
+
+/* 半透明卡片：保留视频画面，只做很淡的玻璃层和文字阴影保证可读 */
 .login-card {
-  width: min(92vw, clamp(340px, 34vw, 540px));
-  padding: clamp(28px, 3.2vw, 48px) clamp(24px, 3vw, 46px);
+  position: relative;
+  z-index: 1;
+  width: min(92vw, clamp(340px, 30vw, 460px));
+  padding: clamp(28px, 3.2vw, 44px) clamp(24px, 3vw, 42px);
   border-radius: clamp(12px, 1.1vw, 18px);
-  background: #ffffff;
-  border: 1px solid var(--wxb-border-light);
-  box-shadow: 0 12px 36px rgba(15, 58, 141, 0.08);
+  background: rgba(7, 20, 42, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.16);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
 }
 
 .brand {
@@ -114,14 +147,16 @@ async function submit() {
   height: clamp(46px, 3.8vw, 60px);
   display: block;
   margin-bottom: clamp(12px, 1.2vw, 16px);
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.2));
 }
 
 .brand h1 {
   margin: 0;
   font-size: clamp(20px, 1.65vw, 26px);
   font-weight: 700;
-  color: var(--wxb-text-primary);
+  color: #ffffff;
   letter-spacing: 0.02em;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
 }
 
 .login-form {
@@ -135,9 +170,10 @@ async function submit() {
 .login-form :deep(.el-form-item__label) {
   font-size: clamp(13px, 0.95vw, 15px);
   font-weight: 600;
-  color: var(--wxb-text-regular);
+  color: #ffffff;
   padding-bottom: clamp(5px, 0.5vw, 8px);
   line-height: 1.4;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
 }
 
 .fluid-input {
@@ -150,36 +186,51 @@ async function submit() {
   height: clamp(42px, 3.1vw, 54px);
   padding: 0 clamp(12px, 1.1vw, 18px);
   border-radius: clamp(8px, 0.75vw, 12px);
-  background: #f8fafd;
-  box-shadow: 0 0 0 1px var(--wxb-border) inset;
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.32) inset;
   transition: all 0.2s ease;
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
 }
 
 .fluid-input :deep(.el-input__wrapper:hover) {
-  background: #ffffff;
-  box-shadow: 0 0 0 1px var(--wxb-primary-border) inset;
+  background: rgba(255, 255, 255, 0.24);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6) inset;
 }
 
 .fluid-input :deep(.el-input__wrapper.is-focus) {
-  background: #ffffff;
-  box-shadow: 0 0 0 1.5px var(--wxb-primary) inset, var(--wxb-shadow-focus) !important;
+  background: rgba(255, 255, 255, 0.26);
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9) inset, 0 0 0 3px rgba(255, 255, 255, 0.16) !important;
 }
 
 .fluid-input :deep(.el-input__inner) {
   height: 100%;
   font-size: clamp(13px, 1vw, 16px);
-  color: var(--wxb-text-primary);
+  color: #ffffff;
+}
+
+.fluid-input :deep(.el-input__inner::placeholder) {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.fluid-input :deep(.el-input__inner:-webkit-autofill) {
+  -webkit-text-fill-color: #ffffff;
+  box-shadow: 0 0 0 1000px rgba(20, 40, 70, 0.7) inset;
 }
 
 .fluid-input :deep(.el-input__prefix-inner),
 .fluid-input :deep(.el-input__suffix-inner) {
   font-size: clamp(18px, 1.3vw, 22px);
-  color: var(--wxb-text-secondary);
+  color: rgba(255, 255, 255, 0.82);
   transition: color 0.18s ease;
 }
 
 .fluid-input :deep(.el-input__wrapper.is-focus .el-input__prefix-inner) {
-  color: var(--wxb-primary);
+  color: #ffffff;
+}
+
+.fluid-input :deep(.el-input__suffix-inner .el-input__password) {
+  color: rgba(255, 255, 255, 0.82);
 }
 
 .fluid-submit {
@@ -190,5 +241,6 @@ async function submit() {
   font-size: clamp(14px, 1.05vw, 17px);
   font-weight: 600;
   letter-spacing: 0.08em;
+  box-shadow: 0 8px 24px rgba(15, 58, 141, 0.25);
 }
 </style>
