@@ -4,7 +4,7 @@
       <template #toolbar>
         <el-input
           v-model="query.actor"
-          placeholder="操作人（系统自动做的填 system）"
+          placeholder="操作人（系统填 system）"
           prefix-icon="User"
           clearable
           class="wxb-field-md"
@@ -20,7 +20,7 @@
           class="wxb-field-md"
           @change="load"
         >
-          <el-option v-for="action in ACTIONS" :key="action" :label="action" :value="action" />
+          <el-option v-for="(text, code) in AUDIT_ACTION" :key="code" :label="text" :value="code" />
         </el-select>
         <el-select v-model="query.targetType" placeholder="全部对象" clearable class="wxb-field-sm" @change="load">
           <el-option v-for="(text, key) in TARGETS" :key="key" :label="text" :value="key" />
@@ -37,20 +37,6 @@
         :page-sizes="[20, 50, 100]"
         @page-change="load"
       >
-        <el-table-column type="expand">
-          <template #default="{ row }">
-            <div class="audit-diff">
-              <div class="diff-pane">
-                <div class="diff-title">操作前</div>
-                <pre class="mono code-block">{{ pretty(row.before_json) }}</pre>
-              </div>
-              <div class="diff-pane">
-                <div class="diff-title">操作后</div>
-                <pre class="mono code-block">{{ pretty(row.after_json) }}</pre>
-              </div>
-            </div>
-          </template>
-        </el-table-column>
         <el-table-column label="时间" min-width="180" align="center">
           <template #default="{ row }">
             <span class="mono">{{ fmtTime(row.created_at) }}</span>
@@ -62,50 +48,66 @@
             <span v-else>{{ fmtText(row.actor) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="动作" min-width="190" align="center">
+        <el-table-column label="动作" min-width="150" align="center">
           <template #default="{ row }">
-            <span class="mono">{{ fmtText(row.action) }}</span>
+            {{ actionLabel(row.action) }}
           </template>
         </el-table-column>
-        <el-table-column label="对象" min-width="170" align="center">
+        <el-table-column label="对象" min-width="160" align="center">
           <template #default="{ row }">
-            {{ TARGETS[row.target_type] || row.target_type || '—' }}
-            <span v-if="row.target_id" class="muted mono"> #{{ row.target_id }}</span>
+            {{ targetText(row) }}
           </template>
         </el-table-column>
-        <el-table-column label="原因 / 说明" min-width="200" align="center">
+        <el-table-column label="原因" min-width="200" align="center">
           <template #default="{ row }">
             <span :class="{ muted: !row.reason }">{{ fmtText(row.reason) }}</span>
           </template>
         </el-table-column>
+        <el-table-column label="操作" min-width="100" align="center" fixed="right" :show-overflow-tooltip="false">
+          <template #default="{ row }">
+            <div class="table-actions">
+              <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+            </div>
+          </template>
+        </el-table-column>
       </AppTable>
     </AppPageCard>
+
+    <AppDialog
+      v-model="detail.visible"
+      title="操作日志详情"
+      size="lg"
+      :show-footer="false"
+      :close-on-click-modal="true"
+    >
+      <template v-if="detail.row">
+        <KeyValueGrid :items="detailItems" style="margin-bottom: 16px" />
+        <div class="audit-diff">
+          <div class="diff-pane">
+            <div class="diff-title">操作前</div>
+            <pre class="mono code-block diff-code">{{ pretty(detail.row.before_json) }}</pre>
+          </div>
+          <div class="diff-pane">
+            <div class="diff-title">操作后</div>
+            <pre class="mono code-block diff-code">{{ pretty(detail.row.after_json) }}</pre>
+          </div>
+        </div>
+      </template>
+    </AppDialog>
   </div>
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { listAudits } from '@/api/monitor'
+import { AUDIT_ACTION } from '@/constants/labels'
 import { fmtText, fmtTime } from '@/utils/format'
 import AppPageCard from '@/components/common/AppPageCard.vue'
 import AppTable from '@/components/common/AppTable.vue'
+import AppDialog from '@/components/common/AppDialog.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
+import KeyValueGrid from '@/components/common/KeyValueGrid.vue'
 
-const ACTIONS = [
-  'LOGIN', 'LOGIN_FAILED', 'CHANGE_PASSWORD', 'VIEW_AGENT_TOKEN',
-  'CREATE_ACCOUNT', 'UPDATE_ACCOUNT', 'ACCOUNT_RISK_STATE', 'RISK_PAUSE_ACCOUNT', 'DELETE_ACCOUNT',
-  'CREATE_INSTITUTION', 'UPDATE_INSTITUTION', 'DELETE_INSTITUTION',
-  'CREATE_GROUP', 'UPDATE_GROUP', 'ENABLE_GROUP', 'DISABLE_GROUP', 'VERIFY_GROUP', 'VERIFY_GROUP_RESULT', 'SAVE_LINKS', 'SAVE_CONTACTS', 'COPY_CONTACTS', 'DELETE_GROUP',
-  'CREATE_TEMPLATE', 'UPDATE_TEMPLATE', 'SET_DEFAULT_TEMPLATE', 'DELETE_TEMPLATE',
-  'CREATE_DEVICE', 'UPDATE_DEVICE', 'DELETE_DEVICE', 'PROBE_DEVICE', 'MIRROR_COMMAND',
-  'CREATE_UI_PROFILE', 'UPDATE_UI_PROFILE', 'DELETE_UI_PROFILE',
-  'CREATE_PACING_PROFILE', 'UPDATE_PACING_PROFILE', 'SET_DEFAULT_PACING_PROFILE', 'DELETE_PACING_PROFILE',
-  'CREATE_BATCH', 'IMPORT_MANIFEST', 'UPLOAD_FILE', 'SEAL_BATCH', 'SCHEDULE_BATCH', 'UNSCHEDULE_BATCH',
-  'PAUSE_CAMPAIGN', 'RESUME_CAMPAIGN', 'CANCEL_CAMPAIGN', 'FINISH_CAMPAIGN', 'VISIT_MANUAL_HOLD', 'MANUAL_RESOLVE', 'RETRY_PUSH_FILE',
-  'CREATE_USER', 'UPDATE_USER', 'RESET_PASSWORD',
-  'CREATE_NOTIFY_RECIPIENT', 'UPDATE_NOTIFY_RECIPIENT', 'DELETE_NOTIFY_RECIPIENT',
-  'NOTIFY_EMAIL_SENT', 'NOTIFY_EMAIL_FAILED', 'NOTIFY_EMAIL_SKIPPED'
-]
 const TARGETS = {
   account: '账号',
   institution: '机构',
@@ -129,6 +131,32 @@ const loading = ref(false)
 const rows = ref([])
 const total = ref(0)
 const query = reactive({ page: 1, size: 20, actor: '', action: '', targetType: '' })
+const detail = reactive({ visible: false, row: null })
+
+const detailItems = computed(() => {
+  const row = detail.row
+  if (!row) return []
+  return [
+    { key: 'time', label: '时间', value: fmtTime(row.created_at), mono: true },
+    { key: 'actor', label: '操作人', value: row.actor === 'system' ? '系统' : fmtText(row.actor) },
+    { key: 'action', label: '动作', value: actionLabel(row.action) },
+    { key: 'target', label: '对象', value: targetText(row) },
+    { key: 'reason', label: '原因', value: fmtText(row.reason) }
+  ]
+})
+
+function actionLabel(code) {
+  return AUDIT_ACTION[code] || fmtText(code)
+}
+
+function targetText(row) {
+  const name = TARGETS[row.target_type] || row.target_type || '—'
+  return row.target_id ? `${name} #${row.target_id}` : name
+}
+
+function openDetail(row) {
+  Object.assign(detail, { visible: true, row })
+}
 
 async function load() {
   loading.value = true
@@ -158,7 +186,11 @@ onMounted(load)
 .audit-diff {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 16px;
+  gap: 14px;
+}
+
+.diff-pane {
+  min-width: 0;
 }
 
 .diff-title {
@@ -166,5 +198,11 @@ onMounted(load)
   font-size: var(--wxb-font-xs);
   font-weight: 600;
   color: var(--wxb-primary-deep);
+}
+
+.diff-code {
+  text-align: left;
+  max-height: 360px;
+  overflow: auto;
 }
 </style>

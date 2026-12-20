@@ -329,13 +329,13 @@ body {
   padding-right: clamp(10px, 0.9vw, 14px);
 }
 
-.el-table .el-table__expanded-cell {
+.el-table td.el-table__expanded-cell {
   text-align: left !important;
   background: #f9fbff !important;
   padding: clamp(12px, 1vw, 18px) clamp(16px, 2vw, 32px) !important;
 }
 
-.el-table .el-table__expanded-cell .cell {
+.el-table td.el-table__expanded-cell .cell {
   text-align: left !important;
   white-space: normal !important;
 }

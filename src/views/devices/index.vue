@@ -3,9 +3,37 @@
     <AppPageCard>
       <template #toolbar>
         <div class="spacer" />
+        <el-button type="primary" plain @click="openGuide">接入向导</el-button>
         <el-button icon="Refresh" @click="load">刷新</el-button>
         <el-button v-if="!readOnly" type="primary" icon="Plus" @click="openForm(null)">新增设备</el-button>
       </template>
+
+      <div class="onboarding-overview">
+        <div class="overview-head">
+          <div class="overview-title-wrap">
+            <span class="overview-title">设备接入流程</span>
+            <span class="overview-sub">非开发人员按 4 步操作：准备手机 → 登记设备 → 电脑向导 → 测试上线</span>
+          </div>
+          <el-button type="primary" link @click="openGuide">查看详细向导 →</el-button>
+        </div>
+        <div class="overview-steps">
+          <div class="overview-step"><span class="overview-num">1</span><div><b>准备手机</b><small>开启 USB 调试，连接电脑并授权</small></div></div>
+          <span class="overview-arrow">→</span>
+          <div class="overview-step"><span class="overview-num">2</span><div><b>登记设备</b><small>绑定手机、账号和界面适配档</small></div></div>
+          <span class="overview-arrow">→</span>
+          <div class="overview-step"><span class="overview-num">3</span><div><b>电脑向导</b><small>双击 setup，自动配置读取桥和输入法</small></div></div>
+          <span class="overview-arrow">→</span>
+          <div class="overview-step"><span class="overview-num">4</span><div><b>测试上线</b><small>测试连接通过，代理保持在线</small></div></div>
+        </div>
+        <div class="overview-safety">
+          <span>只操作主空间 u0</span>
+          <span>分身 u999 拒绝</span>
+          <span>风控提示熔断 RISK_STOP</span>
+          <span>默认静默 22:00–08:00</span>
+          <span>本机每日上限 40 次</span>
+          <span>推荐 survival 节奏档</span>
+        </div>
+      </div>
 
       <AppTable
         v-model:page="query.page"
@@ -150,6 +178,18 @@
       />
       <KeyValueGrid :items="probeItems" />
     </AppDialog>
+
+    <DeviceOnboarding
+      v-model="guide.visible"
+      v-model:device-id="guide.deviceId"
+      :devices="rows"
+      :probing="probing"
+      :probe="guide.probe"
+      @create-device="openForm(null)"
+      @show-token="showToken"
+      @probe="probeFromGuide"
+      @refresh="load"
+    />
   </div>
 </template>
 
@@ -168,6 +208,7 @@ import AppTable from '@/components/common/AppTable.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import KeyValueGrid from '@/components/common/KeyValueGrid.vue'
+import DeviceOnboarding from '@/components/device/DeviceOnboarding.vue'
 
 const readOnly = computed(() => useUserStore().isReadOnly)
 const loading = ref(false)
@@ -197,7 +238,8 @@ const rules = {
 }
 const probing = reactive({})
 const token = reactive({ visible: false, snippet: '' })
-const probeResult = reactive({ visible: false, ok: false, title: '', findings: {} })
+const probeResult = reactive({ visible: false, deviceId: null, ok: false, title: '', findings: {} })
+const guide = reactive({ visible: false, deviceId: undefined, probe: null })
 
 const findingLabels = {
   ok: '结论',
@@ -271,14 +313,36 @@ async function submit() {
   saving.value = true
   try {
     const { id, ...data } = form
+    let savedId = id
     if (id) await updateDevice(id, data)
-    else await createDevice(data)
+    else savedId = await createDevice(data)
     ElMessage.success('已保存')
     dialog.visible = false
     await load()
+    if (!id && savedId && guide.visible) {
+      guide.deviceId = savedId
+      guide.probe = null
+    }
   } finally {
     saving.value = false
   }
+}
+
+function openGuide() {
+  guide.deviceId = rows.value.some((d) => d.id === guide.deviceId) ? guide.deviceId : rows.value[0]?.id
+  guide.probe = probeResult.deviceId === guide.deviceId && probeResult.visible
+    ? { deviceId: probeResult.deviceId, ok: probeResult.ok, title: probeResult.title, findings: probeResult.findings }
+    : null
+  guide.visible = true
+}
+
+function probeFromGuide(deviceId) {
+  const row = rows.value.find((d) => d.id === deviceId)
+  if (!row) {
+    ElMessage.warning('请先选择或新增设备')
+    return
+  }
+  return runProbe(row, true)
 }
 
 /** 顺手生成一段可以直接粘进 agent.toml 的配置，省得运营手抄 */
@@ -298,24 +362,30 @@ async function copySnippet() {
 }
 
 /** 测试连接是让设备代理跑一遍探针（adb、随选朗读、读取桥、输入法、锁屏），拿到命令 id 后轮询结果 */
-async function probe(row) {
+async function runProbe(row, inline = false) {
   probing[row.id] = true
+  if (inline) guide.probe = { deviceId: row.id, loading: true, ok: false, title: '正在执行连接测试，请稍候…', findings: {} }
   try {
     const command = await probeDevice(row.id)
     const latest = await pollCommand(command.id, { maxAttempts: 30, intervalMs: 2000 })
     if (latest) {
       const findings = latest.result || {}
-      Object.assign(probeResult, {
-        visible: true,
+      const result = {
         ok: latest.state === 'DONE' && findings.ok !== false,
         title: latest.state === 'FAILED' ? findings.message || '设备代理执行探针失败' : findings.ok === false ? '探针跑完了，但有不满足的条件' : '探针全部通过',
         findings
-      })
+      }
+      if (inline) guide.probe = { deviceId: row.id, ...result }
+      else Object.assign(probeResult, { visible: true, deviceId: row.id, ...result })
     }
   } finally {
     probing[row.id] = false
     await load()
   }
+}
+
+async function probe(row) {
+  return runProbe(row, false)
 }
 
 async function remove(row) {
@@ -329,10 +399,116 @@ onMounted(async () => {
   await load()
   accounts.value = await allAccounts()
   profiles.value = await listUiProfiles()
+  if (!readOnly.value && rows.value.length === 0) openGuide()
 })
 </script>
 
 <style scoped>
+.onboarding-overview {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--wxb-primary-border);
+  border-radius: var(--wxb-radius-md);
+  background: linear-gradient(105deg, var(--wxb-primary-softer) 0%, #ffffff 68%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.overview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.overview-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.overview-title {
+  font-size: var(--wxb-font-md);
+  font-weight: 600;
+  color: var(--wxb-text-primary);
+}
+
+.overview-sub {
+  color: var(--wxb-text-secondary);
+  font-size: var(--wxb-font-xs);
+}
+
+.overview-steps {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.overview-step {
+  flex: 1 1 190px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 1px solid var(--wxb-border-light);
+  border-radius: var(--wxb-radius-sm);
+  background: #fff;
+  min-width: 0;
+}
+
+.overview-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--wxb-primary-soft);
+  color: var(--wxb-primary);
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.overview-step b {
+  display: block;
+  font-size: var(--wxb-font-sm);
+  color: var(--wxb-text-primary);
+}
+
+.overview-step small {
+  display: block;
+  margin-top: 2px;
+  color: var(--wxb-text-secondary);
+  font-size: var(--wxb-font-xs);
+  line-height: 1.45;
+}
+
+.overview-arrow {
+  align-self: center;
+  color: var(--wxb-text-muted);
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.overview-safety {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.overview-safety span {
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #e9f8f1;
+  color: #176b47;
+  font-size: var(--wxb-font-xs);
+}
+
 .online-dot {
   display: inline-block;
   width: 8px;
@@ -345,5 +521,11 @@ onMounted(async () => {
 .online-dot.on {
   background: var(--el-color-success);
   box-shadow: 0 0 0 3px rgba(18, 183, 106, 0.16);
+}
+
+@media (max-width: 720px) {
+  .overview-arrow {
+    display: none;
+  }
 }
 </style>

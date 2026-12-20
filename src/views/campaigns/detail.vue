@@ -270,11 +270,6 @@
             :show-sizes="false"
             @page-change="loadEvents"
           >
-            <el-table-column type="expand">
-              <template #default="{ row }">
-                <pre class="mono code-block">{{ JSON.stringify(row.detail_json, null, 2) }}</pre>
-              </template>
-            </el-table-column>
             <el-table-column label="时间" min-width="180" align="center">
               <template #default="{ row }">
                 <span class="mono">{{ fmtTime(row.at_server) }}</span>
@@ -299,6 +294,13 @@
             <el-table-column label="手机时间" min-width="180" align="center">
               <template #default="{ row }">
                 <span class="mono" :class="{ muted: !row.at_device }">{{ fmtTime(row.at_device) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" min-width="100" align="center" fixed="right" :show-overflow-tooltip="false">
+              <template #default="{ row }">
+                <div class="table-actions">
+                  <el-button link type="primary" @click="openEventDetail(row)">详情</el-button>
+                </div>
               </template>
             </el-table-column>
           </AppTable>
@@ -337,6 +339,19 @@
       :group-id="groupDetail.groupId"
       :group-name="groupDetail.groupName"
     />
+
+    <AppDialog
+      v-model="eventDetail.visible"
+      title="事件详情"
+      size="lg"
+      :show-footer="false"
+      :close-on-click-modal="true"
+    >
+      <template v-if="eventDetail.row">
+        <KeyValueGrid :items="eventDetailItems" style="margin-bottom: 14px" />
+        <pre class="mono code-block" style="text-align: left; max-height: 360px; overflow: auto">{{ JSON.stringify(eventDetail.row.detail_json || {}, null, 2) }}</pre>
+      </template>
+    </AppDialog>
   </div>
 </template>
 
@@ -376,9 +391,26 @@ const deliveryQuery = reactive({ page: 1, size: 20, status: '', keyword: '', gro
 const eventQuery = reactive({ page: 1, size: 50, step: '', follow: true, visitId: undefined, deliveryId: undefined })
 const resolve = reactive({ visible: false, saving: false, row: null, action: '', note: '' })
 const groupDetail = reactive({ visible: false, groupId: null, groupName: '' })
+const eventDetail = reactive({ visible: false, row: null })
+
+const eventDetailItems = computed(() => {
+  const row = eventDetail.row
+  if (!row) return []
+  return [
+    { key: 'time', label: '时间', value: fmtTime(row.at_server), mono: true },
+    { key: 'step', label: '步骤', value: STEP[row.step] || row.step },
+    { key: 'state', label: '结果', value: label(EVENT_STATE, row.state), tagType: tagType(EVENT_STATE, row.state), tagEffect: 'plain' },
+    { key: 'deviceTime', label: '手机时间', value: fmtTime(row.at_device), mono: true },
+    { key: 'desc', label: '说明', value: describe(row) }
+  ]
+})
 
 function openGroupDetail(groupId, groupName) {
   Object.assign(groupDetail, { visible: true, groupId, groupName })
+}
+
+function openEventDetail(row) {
+  Object.assign(eventDetail, { visible: true, row })
 }
 let timer = null
 
