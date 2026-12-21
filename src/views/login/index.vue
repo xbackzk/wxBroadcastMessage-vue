@@ -127,11 +127,9 @@ async function submit() {
   width: min(92vw, clamp(340px, 30vw, 460px));
   padding: clamp(28px, 3.2vw, 44px) clamp(24px, 3vw, 42px);
   border-radius: clamp(12px, 1.1vw, 18px);
-  background: rgba(7, 20, 42, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.16);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.10);
 }
 
 .brand {
@@ -186,21 +184,19 @@ async function submit() {
   height: clamp(42px, 3.1vw, 54px);
   padding: 0 clamp(12px, 1.1vw, 18px);
   border-radius: clamp(8px, 0.75vw, 12px);
-  background: rgba(255, 255, 255, 0.16);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.32) inset;
+  background: rgba(255, 255, 255, 0.10);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.34) inset;
   transition: all 0.2s ease;
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
 }
 
 .fluid-input :deep(.el-input__wrapper:hover) {
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.16);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6) inset;
 }
 
 .fluid-input :deep(.el-input__wrapper.is-focus) {
-  background: rgba(255, 255, 255, 0.26);
-  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9) inset, 0 0 0 3px rgba(255, 255, 255, 0.16) !important;
+  background: rgba(255, 255, 255, 0.18);
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9) inset, 0 0 0 3px rgba(255, 255, 255, 0.12) !important;
 }
 
 .fluid-input :deep(.el-input__inner) {
@@ -213,9 +209,14 @@ async function submit() {
   color: rgba(255, 255, 255, 0.72);
 }
 
-.fluid-input :deep(.el-input__inner:-webkit-autofill) {
+.fluid-input :deep(.el-input__inner:-webkit-autofill),
+.fluid-input :deep(.el-input__inner:-webkit-autofill:hover),
+.fluid-input :deep(.el-input__inner:-webkit-autofill:focus) {
   -webkit-text-fill-color: #ffffff;
-  box-shadow: 0 0 0 1000px rgba(20, 40, 70, 0.7) inset;
+  caret-color: #ffffff;
+  -webkit-box-shadow: 0 0 0 1000px rgba(255, 255, 255, 0.10) inset;
+  box-shadow: 0 0 0 1000px rgba(255, 255, 255, 0.10) inset;
+  transition: background-color 9999s ease-out 0s;
 }
 
 .fluid-input :deep(.el-input__prefix-inner),
