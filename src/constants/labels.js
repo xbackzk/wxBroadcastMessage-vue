@@ -225,6 +225,28 @@ export const AUDIT_ACTION = {
   NOTIFY_EMAIL_SKIPPED: '跳过通知邮件'
 }
 
+export const AI_REPLY_JOB_STATE = {
+  PENDING: { text: '待生成', type: 'info' },
+  GENERATING: { text: '生成中', type: 'warning' },
+  WAITING_REVIEW: { text: '待审核', type: 'warning' },
+  READY: { text: '待发送', type: 'success' },
+  DISPATCHED: { text: '已下发设备', type: 'info' },
+  SEND_INTENT: { text: '发送中', type: 'warning' },
+  SENT: { text: '已发送', type: 'success' },
+  NO_ANSWER: { text: '无答案', type: 'info' },
+  FAILED: { text: '失败', type: 'danger' },
+  EXPIRED: { text: '已过期', type: 'info' },
+  REJECTED: { text: '已拒绝', type: 'danger' },
+  CANCELLED: { text: '已取消', type: 'info' },
+  UNCERTAIN: { text: '结果不确定', type: 'danger' },
+  MANUAL_HOLD: { text: '人工暂停', type: 'warning' }
+}
+
+export const AI_REPLY_MODE = {
+  REVIEW: { text: '人工审核', type: 'warning' },
+  AUTO: { text: '自动发送', type: 'success' }
+}
+
 /** 取某个状态码的中文名。页面里的状态文案统一从这份字典取，字典里没有就原样返回 */
 export function label(map, code) {
   return (map[code] && map[code].text) || code

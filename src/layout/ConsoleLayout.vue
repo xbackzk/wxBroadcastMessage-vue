@@ -108,7 +108,7 @@ const asideWidth = computed(() => (collapsed.value ? 'var(--wxb-aside-collapsed)
 const sections = computed(() =>
   [
     { name: '配置', icon: 'Setting', paths: ['/accounts', '/institutions', '/groups', '/templates', '/devices', '/ui-profiles', '/pacing'] },
-    { name: '执行', icon: 'Promotion', paths: ['/batches', '/campaigns'] },
+    { name: '执行', icon: 'Promotion', paths: ['/batches', '/campaigns', '/ai-reply'] },
     { name: '监看', icon: 'Monitor', paths: ['/live', '/mirror', '/alerts', '/audits'] },
     { name: '系统', icon: 'UserFilled', paths: ['/notify', '/users'] }
   ]

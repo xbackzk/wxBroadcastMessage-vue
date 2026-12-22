@@ -25,6 +25,7 @@ const routes = [
       { path: 'batches', name: 'batches', component: () => import('@/views/batches/index.vue'), meta: { title: '批次与文件', group: '执行' } },
       { path: 'campaigns', name: 'campaigns', component: () => import('@/views/campaigns/index.vue'), meta: { title: '活动与任务', group: '执行' } },
       { path: 'campaigns/:id', name: 'campaign-detail', component: () => import('@/views/campaigns/detail.vue'), meta: { title: '活动详情', group: '执行', hidden: true } },
+      { path: 'ai-reply', name: 'ai-reply', component: () => import('@/views/aiReply/index.vue'), meta: { title: 'AI 回复', group: '执行' } },
       { path: 'live', name: 'live', component: () => import('@/views/live/index.vue'), meta: { title: '实时监看', group: '监看' } },
       { path: 'mirror', name: 'mirror', component: () => import('@/views/mirror/index.vue'), meta: { title: '微信实时镜像', group: '监看' } },
       { path: 'alerts', name: 'alerts', component: () => import('@/views/alerts/index.vue'), meta: { title: '告警', group: '监看' } },
