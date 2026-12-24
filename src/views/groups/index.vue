@@ -36,6 +36,9 @@
         <el-table-column label="账号" min-width="130" align="center">
           <template #default="{ row }">{{ fmtText(row.account_label) }}</template>
         </el-table-column>
+        <el-table-column label="所属部门" min-width="130" align="center">
+          <template #default="{ row }">{{ row.dept_name || '—' }}</template>
+        </el-table-column>
         <el-table-column label="环境" min-width="100" align="center" :show-overflow-tooltip="false">
           <template #default="{ row }">
             <StatusTag :map="ENVIRONMENT" :code="row.environment" effect="plain" />
@@ -117,6 +120,11 @@
         <el-form-item label="群名" prop="display_name">
           <el-input v-model="form.display_name" placeholder="必须和微信里显示的一模一样，含空格和表情" />
         </el-form-item>
+        <el-form-item label="所属部门" prop="dept_id">
+          <el-select v-model="form.dept_id" style="width: 100%" placeholder="请选择部门">
+            <el-option v-for="dept in depts" :key="dept.dept_id" :label="dept.dept_name" :value="dept.dept_id" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="搜索名">
           <el-input v-model="form.search_name" placeholder="可选；群名太长或难输入时填一个能唯一搜到的名字" />
         </el-form-item>
@@ -144,6 +152,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { allAccounts } from '@/api/account'
 import { listGroups, createGroup, updateGroup, setGroupEnabled, verifyGroup, deleteGroup } from '@/api/group'
+import { listDepts } from '@/api/rbac'
 import { ENVIRONMENT } from '@/constants/labels'
 import { fmtText, fmtTime } from '@/utils/format'
 import { pollCommand } from '@/utils/command'
@@ -153,19 +162,21 @@ import AppDialog from '@/components/common/AppDialog.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import GroupDetailDialog from '@/components/GroupDetailDialog.vue'
 
-const readOnly = computed(() => useUserStore().isReadOnly)
+const readOnly = computed(() => !useUserStore().hasPermission('group:edit'))
 const loading = ref(false)
 const saving = ref(false)
 const rows = ref([])
 const total = ref(0)
 const accounts = ref([])
+const depts = ref([])
 const query = reactive({ page: 1, size: 20, keyword: '', accountId: undefined })
 const formRef = ref()
 const dialog = reactive({ visible: false })
 const detail = reactive({ visible: false, groupId: null, groupName: '' })
-const form = reactive({ id: null, account_id: undefined, display_name: '', search_name: '', remark_name: '', remark: '' })
+const form = reactive({ id: null, account_id: undefined, dept_id: 101, display_name: '', search_name: '', remark_name: '', remark: '' })
 const rules = {
   account_id: [{ required: true, message: '请选择所属账号', trigger: 'change' }],
+  dept_id: [{ required: true, message: '请选择所属部门', trigger: 'change' }],
   display_name: [
     { required: true, message: '请输入群名', trigger: 'blur' },
     {
@@ -193,9 +204,10 @@ function ambiguityType(row) {
 async function load() {
   loading.value = true
   try {
-    const page = await listGroups(query)
+    const [page, deptRows] = await Promise.all([listGroups(query), listDepts()])
     rows.value = page.records
     total.value = page.total
+    depts.value = deptRows || []
   } finally {
     loading.value = false
   }
@@ -209,8 +221,8 @@ function openForm(row) {
   Object.assign(
     form,
     row
-      ? { id: row.id, account_id: row.account_id, display_name: row.display_name, search_name: row.search_name || '', remark_name: row.remark_name || '', remark: row.remark || '' }
-      : { id: null, account_id: query.accountId, display_name: '', search_name: '', remark_name: '', remark: '' }
+      ? { id: row.id, account_id: row.account_id, dept_id: row.dept_id || 101, display_name: row.display_name, search_name: row.search_name || '', remark_name: row.remark_name || '', remark: row.remark || '' }
+      : { id: null, account_id: query.accountId, dept_id: useUserStore().userInfo?.dept_id || 101, display_name: '', search_name: '', remark_name: '', remark: '' }
   )
   dialog.visible = true
 }

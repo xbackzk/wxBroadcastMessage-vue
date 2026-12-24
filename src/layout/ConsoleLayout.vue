@@ -42,7 +42,7 @@
 
         <el-dropdown trigger="click" @command="onCommand">
           <span class="user-trigger">
-            <el-avatar :size="30" :src="defaultAvatar" class="user-avatar" />
+            <el-avatar :size="30" :src="userAvatar" class="user-avatar" />
             <span class="user-name">{{ user?.display_name || user?.username }}</span>
             <StatusTag :map="ROLE" :code="user?.role" effect="plain" size="small" />
             <el-icon class="user-arrow"><ArrowDown /></el-icon>
@@ -102,6 +102,7 @@ const route = useRoute()
 const router = useRouter()
 const store = useUserStore()
 const user = computed(() => store.userInfo)
+const userAvatar = computed(() => user.value?.avatar || user.value?.avatar_url || user.value?.avatarUrl || defaultAvatar)
 const collapsed = ref(false)
 const asideWidth = computed(() => (collapsed.value ? 'var(--wxb-aside-collapsed)' : 'var(--wxb-aside-width)'))
 
@@ -111,13 +112,15 @@ const sections = computed(() =>
     { name: '执行', icon: 'Promotion', paths: ['/batches', '/campaigns', '/ai-reply'] },
     { name: 'AI', icon: 'MagicStick', paths: ['/ai/knowledge', '/ai/chat', '/ai/sql-config'] },
     { name: '监看', icon: 'Monitor', paths: ['/live', '/mirror', '/alerts', '/audits'] },
-    { name: '系统', icon: 'UserFilled', paths: ['/notify', '/users'] }
+    { name: '系统', icon: 'UserFilled', paths: ['/notify', '/users', '/system/roles', '/system/depts'] }
   ]
     .map((section) => ({
       ...section,
       items: router
         .getRoutes()
-        .filter((r) => section.paths.includes(r.path) && !r.meta.hidden && (!r.meta.adminOnly || store.isAdmin))
+        .filter((r) => section.paths.includes(r.path) && !r.meta.hidden
+          && (!r.meta.adminOnly || store.isAdmin)
+          && (!r.meta.permission || store.hasPermission(r.meta.permission)))
     }))
     .filter((section) => section.items.length > 0)
 )

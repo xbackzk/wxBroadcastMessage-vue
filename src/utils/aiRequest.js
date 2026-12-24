@@ -2,11 +2,11 @@ import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import { getToken } from './storage'
 
-const DEFAULT_AI_API_BASE_URL = 'http://localhost:8087/api'
+const DEFAULT_AI_API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api'
 
 /**
  * 获取 AI 模块（知识库管理、AI对话、AI白名单配置）的接口基础路径
- * 独立指向本地 AiChat 服务（8087），不影响控制台其他业务接口
+ * 统一走 wxb 的 Shiro 过滤链与权限代理，不再由浏览器直连 AiChat
  */
 export function getAiApiBaseUrl() {
   const raw = import.meta.env.VITE_AI_API_BASE_URL || DEFAULT_AI_API_BASE_URL
@@ -51,6 +51,12 @@ aiService.interceptors.response.use(
     if (code === 401) {
       if (!response.config.silent) {
         ElMessage.warning(msg || 'AI 服务鉴权未通过或登录状态已失效')
+      }
+      return Promise.reject(new Error(msg))
+    }
+    if (code === 403) {
+      if (!response.config.silent) {
+        ElMessage.warning(msg || '当前账号没有该操作权限')
       }
       return Promise.reject(new Error(msg))
     }

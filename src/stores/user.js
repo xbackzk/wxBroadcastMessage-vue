@@ -7,8 +7,17 @@ export const useUserStore = defineStore('user', () => {
   const token = ref(getToken() || '')
   const userInfo = ref(null)
 
-  const isAdmin = computed(() => userInfo.value?.role === 'ADMIN')
+  const roles = computed(() => userInfo.value?.roles || (userInfo.value?.role ? [userInfo.value.role] : []))
+  const permissions = computed(() => userInfo.value?.permissions || [])
+  const isAdmin = computed(() => roles.value.includes('ADMIN') || permissions.value.includes('*'))
   const isReadOnly = computed(() => userInfo.value?.role === 'VIEWER')
+  function hasPermission(permission) {
+    return isAdmin.value || permissions.value.includes('*') || permissions.value.includes(permission)
+  }
+
+  function hasAnyPermission(...required) {
+    return required.some((permission) => hasPermission(permission))
+  }
 
   /** 登录成功后把令牌和用户信息都放到本地，刷新页面不用重新登 */
   async function login(form) {
@@ -30,5 +39,5 @@ export const useUserStore = defineStore('user', () => {
     removeToken()
   }
 
-  return { token, userInfo, isAdmin, isReadOnly, login, fetchUser, logout }
+  return { token, userInfo, roles, permissions, isAdmin, isReadOnly, hasPermission, hasAnyPermission, login, fetchUser, logout }
 })

@@ -21,8 +21,11 @@
         </el-table-column>
         <el-table-column label="角色" min-width="120" align="center" :show-overflow-tooltip="false">
           <template #default="{ row }">
-            <StatusTag :map="ROLE" :code="row.role" effect="plain" />
+            <span>{{ (row.roles || [row.role]).join('、') }}</span>
           </template>
+        </el-table-column>
+        <el-table-column label="部门" min-width="130" align="center">
+          <template #default="{ row }">{{ row.dept_name || '—' }}</template>
         </el-table-column>
         <el-table-column label="状态" min-width="120" align="center" :show-overflow-tooltip="false">
           <template #default="{ row }">
@@ -63,9 +66,25 @@
         <el-form-item label="显示名">
           <el-input v-model="form.display_name" placeholder="可选" />
         </el-form-item>
-        <el-form-item label="角色" prop="role">
-          <el-select v-model="form.role" style="width: 100%">
-            <el-option v-for="(item, value) in ROLE" :key="value" :label="item.text" :value="value" />
+        <el-form-item label="部门" prop="dept_id">
+          <el-select v-model="form.dept_id" :disabled="Boolean(form.kb_user_id)" style="width: 100%"
+                     :placeholder="form.kb_user_id ? '由 AiChat 用户自动带出' : '请选择部门'">
+            <el-option v-for="dept in departmentOptions" :key="dept.dept_id"
+                       :label="`${dept.dept_name || '未命名部门'}（ID：${dept.dept_id}）`" :value="dept.dept_id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="知识库用户ID">
+          <el-select v-model="form.kb_user_id" clearable filterable style="width: 100%"
+                     placeholder="选择 AiChat 用户" @change="onKbUserChange">
+            <el-option v-for="user in aiChatUsers" :key="user.user_id" :disabled="user.status !== '0'"
+                       :label="`${user.nick_name || user.user_name}（${user.user_name}，ID：${user.user_id}）`"
+                       :value="user.user_id" />
+          </el-select>
+          <div class="field-help">选择后自动绑定该 AiChat 用户的部门，销售单查询按此用户和部门校验权限</div>
+        </el-form-item>
+        <el-form-item label="角色" prop="role_ids">
+          <el-select v-model="form.role_ids" multiple style="width: 100%" placeholder="可分配多个角色">
+            <el-option v-for="item in roles" :key="item.id" :label="`${item.role_name}（${item.role_key}）`" :value="item.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="启用">
@@ -92,10 +111,10 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { listUsers, createUser, updateUser, resetPassword } from '@/api/user'
-import { ROLE } from '@/constants/labels'
+import { listUsers, listAiChatUsers, createUser, updateUser, resetPassword } from '@/api/user'
+import { listRoles, listDepts } from '@/api/rbac'
 import { fmtText, fmtTime } from '@/utils/format'
 import AppPageCard from '@/components/common/AppPageCard.vue'
 import AppTable from '@/components/common/AppTable.vue'
@@ -105,48 +124,92 @@ import StatusTag from '@/components/common/StatusTag.vue'
 const loading = ref(false)
 const saving = ref(false)
 const rows = ref([])
+const roles = ref([])
+const depts = ref([])
+const aiChatUsers = ref([])
 const total = ref(0)
 const query = reactive({ page: 1, size: 20 })
 const formRef = ref()
 const dialog = reactive({ visible: false })
-const form = reactive({ id: null, username: '', password: '', display_name: '', role: 'OPERATOR', enabled: true })
+const form = reactive({ id: null, username: '', password: '', display_name: '', role_ids: [], dept_id: 101,
+  kb_user_id: undefined, enabled: true })
 const rules = {
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },
     { min: 8, message: '密码至少 8 位', trigger: 'blur' }
   ],
-  role: [{ required: true, message: '请选择角色', trigger: 'change' }]
+  role_ids: [{ required: true, type: 'array', min: 1, message: '至少选择一个角色', trigger: 'change' }],
+  dept_id: [{ required: true, message: '请选择部门', trigger: 'change' }]
 }
 const reset = reactive({ visible: false, row: null, password: '' })
+const departmentOptions = computed(() => {
+  const merged = new Map()
+  for (const dept of depts.value) merged.set(dept.dept_id, dept)
+  for (const user of aiChatUsers.value) {
+    if (user.dept_id && !merged.has(user.dept_id)) {
+      merged.set(user.dept_id, { dept_id: user.dept_id, dept_name: user.dept_name })
+    }
+  }
+  return [...merged.values()]
+})
 
 async function load() {
   loading.value = true
   try {
-    const page = await listUsers(query)
+    const [page, roleRows, deptRows, aiChatUserRows] = await Promise.all([
+      listUsers(query), listRoles(), listDepts(), listAiChatUsers()
+    ])
     rows.value = page.records
     total.value = page.total
+    roles.value = roleRows || []
+    depts.value = deptRows || []
+    aiChatUsers.value = aiChatUserRows || []
   } finally {
     loading.value = false
   }
 }
 
 function openForm(row) {
+  const roleKeys = row?.roles?.length ? row.roles : (row?.role ? [row.role] : [])
+  const roleIds = roleKeys.map((key) => roles.value.find((item) => item.role_key === key)?.id).filter(Boolean)
   Object.assign(
     form,
     row
-      ? { id: row.id, username: row.username, password: '', display_name: row.display_name || '', role: row.role, enabled: row.enabled }
-      : { id: null, username: '', password: '', display_name: '', role: 'OPERATOR', enabled: true }
+      ? { id: row.id, username: row.username, password: '', display_name: row.display_name || '',
+          role_ids: roleIds, dept_id: row.dept_id || 101, kb_user_id: row.kb_user_id || undefined, enabled: row.enabled }
+      : { id: null, username: '', password: '', display_name: '', role_ids: [], dept_id: 101,
+          kb_user_id: undefined, enabled: true }
   )
   dialog.visible = true
+}
+
+function onKbUserChange(userId) {
+  if (!userId) {
+    form.dept_id = 101
+    return
+  }
+  const user = aiChatUsers.value.find((item) => item.user_id === userId)
+  form.dept_id = user?.dept_id || undefined
 }
 
 async function submit() {
   await formRef.value.validate()
   saving.value = true
   try {
-    if (form.id) await updateUser(form.id, { username: form.username, display_name: form.display_name, role: form.role, enabled: form.enabled })
-    else await createUser({ username: form.username, password: form.password, display_name: form.display_name, role: form.role, enabled: form.enabled })
+    const selectedRoles = form.role_ids.map((id) => roles.value.find((item) => item.id === id)).filter(Boolean)
+    const primary = selectedRoles.find((item) => item.role_key === 'ADMIN') || selectedRoles[0]
+    const payload = {
+      username: form.username,
+      display_name: form.display_name,
+      role: primary?.role_key || 'OPERATOR',
+      role_ids: form.role_ids,
+      dept_id: form.dept_id,
+      kb_user_id: form.kb_user_id,
+      enabled: form.enabled
+    }
+    if (form.id) await updateUser(form.id, payload)
+    else await createUser({ ...payload, password: form.password })
     ElMessage.success('已保存')
     dialog.visible = false
     await load()

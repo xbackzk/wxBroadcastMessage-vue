@@ -122,7 +122,7 @@
               </el-select>
               <el-select v-else v-model="privateTargetId" filterable placeholder="选择个人会话白名单" class="wxb-field-lg" @change="loadRule">
                 <el-option v-for="item in privateTargets" :key="item.id"
-                           :label="`${item.display_name}（${item.enabled ? '启用' : '停用'}，#${item.id}）`" :value="item.id" />
+                           :label="`${item.display_name}（${item.console_username || '未绑定平台用户'}，#${item.id}）`" :value="item.id" />
               </el-select>
               <el-button v-if="ruleType === 'PRIVATE'" plain :disabled="readOnly" @click="openPrivateForm">新增 / 启停</el-button>
               <StatusTag
@@ -178,7 +178,7 @@
                     <div class="switch-row">
                       <div class="switch-meta">
                         <span class="switch-name">关键词触发</span>
-                        <span class="switch-desc">命中右侧精确关键词时触发回复</span>
+                        <span class="switch-desc">开启时仅精确关键词可开启新会话；关闭后任意文本可触发，但受冷却和小时限量</span>
                       </div>
                       <el-switch v-model="form.keyword_enabled" />
                     </div>
@@ -219,7 +219,7 @@
                   <div class="rule-card-head">
                     <span class="rule-card-accent" />
                     <span class="rule-card-title">触发与关键词</span>
-                    <span class="rule-card-badge">{{ keywordCount }} 条关键词</span>
+                    <span class="rule-card-badge">{{ form.keyword_enabled ? `${keywordCount} 条关键词` : '任意消息模式' }}</span>
                   </div>
 
                   <el-form-item label="匹配方式" class="rule-field">
@@ -237,7 +237,7 @@
                       class="keywords-textarea"
                       placeholder="每行一个，只有整条消息归一空白后完全相等才触发"
                     />
-                    <div class="field-help">每行填写一个完整关键词；仅当整条消息归一空白后完全相等时触发</div>
+                    <div class="field-help">每行填写一个完整关键词；关闭关键词后（且 @ 关闭）任意文本可开启一次回复，受频控；会话开启后的追问不需要关键词</div>
                   </el-form-item>
                 </section>
               </div>
@@ -277,6 +277,7 @@
                     <el-input-number v-model="form.max_answer_chars" :min="50" :max="2000" controls-position="right" class="full-number" />
                   </el-form-item>
                 </div>
+
               </section>
             </el-form>
 
@@ -388,6 +389,14 @@
         <el-form-item label="会话显示名">
           <el-input v-model="privateForm.displayName" placeholder="联系人昵称或备注名" />
         </el-form-item>
+        <el-form-item label="平台用户">
+          <el-select v-model="privateForm.consoleUserId" clearable filterable placeholder="销售单查询时使用的平台身份" style="width: 100%">
+            <el-option v-for="item in platformUsers" :key="item.id" :disabled="!item.enabled"
+                       :label="`${item.display_name || item.username}（${item.username}）${item.kb_user_id ? '' : ' · 未绑定 AiChat'}`"
+                       :value="item.id" />
+          </el-select>
+          <div class="field-help">销售单按“微信会话 → 平台用户 → AiChat 用户及部门”校验权限；平台用户需先在用户管理中绑定 AiChat 身份</div>
+        </el-form-item>
         <el-form-item label="启用">
           <el-switch v-model="privateForm.enabled" />
         </el-form-item>
@@ -411,6 +420,7 @@ import {
   getAiReplyJob,
   getAiReplyPrivateRule,
   getAiReplyRule,
+  listAiReplyBindingUsers,
   listAiReplyPrivateTargets,
   listAiReplyJobs,
   rejectAiReplyJob,
@@ -445,13 +455,14 @@ const ruleType = ref('GROUP')
 const privateTargets = ref([])
 const privateTargetId = ref(null)
 const accounts = ref([])
+const platformUsers = ref([])
 const rule = reactive({ configured: false })
 const form = reactive(defaultRule())
 const verifyResult = ref(null)
 const detail = reactive({ visible: false, job: {}, events: [] })
 const review = reactive({ visible: false, id: null, answer: '', note: '' })
 const resolve = reactive({ visible: false, id: null, resolution: 'MARK_SENT', note: '' })
-const privateForm = reactive({ visible: false, accountId: null, displayName: '', enabled: true, remark: '' })
+const privateForm = reactive({ visible: false, accountId: null, displayName: '', consoleUserId: null, enabled: true, remark: '' })
 
 const hasJobFilter = computed(() => Boolean(query.group_id || query.state || query.trigger_type))
 const currentRuleTargetId = computed(() => ruleType.value === 'GROUP' ? ruleGroupId.value : privateTargetId.value)
@@ -487,6 +498,14 @@ async function loadAccounts() {
     accounts.value = await allAccounts()
   } catch {
     accounts.value = []
+  }
+}
+
+async function loadPlatformUsers() {
+  try {
+    platformUsers.value = await listAiReplyBindingUsers()
+  } catch {
+    platformUsers.value = []
   }
 }
 
@@ -586,9 +605,11 @@ async function onRuleTypeChange() {
 }
 
 function openPrivateForm() {
+  const target = privateTargets.value.find((item) => item.id === privateTargetId.value)
   Object.assign(privateForm, {
-    visible: true, accountId: accounts.value[0]?.id || null,
-    displayName: '', enabled: true, remark: ''
+    visible: true, accountId: target?.account_id || accounts.value[0]?.id || null,
+    displayName: target?.display_name || '', consoleUserId: target?.console_user_id || null,
+    enabled: target?.enabled ?? true, remark: target?.remark || ''
   })
 }
 
@@ -601,7 +622,7 @@ async function savePrivateTarget() {
   try {
     const saved = await saveAiReplyPrivateTarget({
       account_id: privateForm.accountId, display_name: privateForm.displayName.trim(),
-      enabled: privateForm.enabled, remark: privateForm.remark
+      console_user_id: privateForm.consoleUserId, enabled: privateForm.enabled, remark: privateForm.remark
     })
     privateForm.visible = false
     await loadPrivateTargets()
@@ -711,6 +732,7 @@ onMounted(async () => {
   await loadGroups()
   await loadPrivateTargets()
   await loadAccounts()
+  await loadPlatformUsers()
   await loadJobs()
 })
 </script>

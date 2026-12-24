@@ -35,8 +35,26 @@
           class="msg-row"
           :class="msg.role === 'user' ? 'is-user' : 'is-assistant'"
         >
-          <div v-if="msg.role === 'user'" class="user-bubble">
-            <div class="msg-text">{{ msg.content }}</div>
+          <div v-if="msg.role === 'user'" class="user-msg-wrap">
+            <span
+              v-if="msg.createdAt"
+              class="msg-time user-msg-time mono"
+              :title="formatFullTime(msg.createdAt)"
+            >
+              {{ formatMsgTime(msg.createdAt) }}
+            </span>
+            <div class="user-bubble">
+              <div class="msg-text">{{ msg.content }}</div>
+            </div>
+            <el-avatar
+              :size="34"
+              :src="userAvatar"
+              :alt="userDisplayName"
+              :title="userDisplayName"
+              class="user-msg-avatar"
+            >
+              {{ userInitial }}
+            </el-avatar>
           </div>
 
           <div v-else class="assistant-card">
@@ -125,10 +143,19 @@
             </div>
 
             <!-- 底部元信息与反馈 -->
-            <div v-if="!msg.streaming && msg.id" class="assistant-footer">
-              <span v-if="msg.elapsedMs" class="elapsed-tag mono">耗时 {{ formatElapsed(msg.elapsedMs) }}</span>
-              <span v-else />
-              <div class="feedback-group">
+            <div v-if="!msg.streaming && (msg.id || msg.createdAt)" class="assistant-footer">
+              <div class="assistant-meta">
+                <span
+                  v-if="msg.createdAt"
+                  class="msg-time mono"
+                  :title="formatFullTime(msg.createdAt)"
+                >
+                  {{ formatMsgTime(msg.createdAt) }}
+                </span>
+                <span v-if="msg.createdAt && msg.elapsedMs" class="meta-dot">·</span>
+                <span v-if="msg.elapsedMs" class="elapsed-tag mono">耗时 {{ formatElapsed(msg.elapsedMs) }}</span>
+              </div>
+              <div v-if="msg.id" class="feedback-group">
                 <el-button
                   link
                   size="small"
@@ -195,9 +222,11 @@
 </template>
 
 <script setup>
-import { nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useUserStore } from '@/stores/user'
 import { exportChatTable, listChatMessages, streamAiChat, submitChatFeedback } from '@/api/ai/chat'
+import defaultAvatar from '@/assets/default-avatar.jpg'
 import AiAnswerContent from './AiAnswerContent.vue'
 import AiMediaGallery from './AiMediaGallery.vue'
 
@@ -206,6 +235,16 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['session-created', 'message-completed'])
+
+const userStore = useUserStore()
+const userInfo = computed(() => userStore.userInfo)
+const userAvatar = computed(
+  () => userInfo.value?.avatar || userInfo.value?.avatar_url || userInfo.value?.avatarUrl || defaultAvatar
+)
+const userDisplayName = computed(
+  () => userInfo.value?.display_name || userInfo.value?.displayName || userInfo.value?.username || '当前用户'
+)
+const userInitial = computed(() => String(userDisplayName.value).trim().slice(0, 1).toUpperCase())
 
 const messageListRef = ref()
 const loadingMessages = ref(false)
@@ -274,6 +313,7 @@ async function loadHistory(sid) {
         id: item.id,
         role: item.role,
         content: item.content || '',
+        createdAt: item.createdAt || item.created_at || item.createTime || null,
         resultTable: parseJsonSafe(item.resultTableJson, null),
         references: uniqueDocumentReferences(parseJsonSafe(item.referencesJson, [])),
         mediaAttachments: Array.isArray(item.mediaAttachments) ? item.mediaAttachments : [],
@@ -311,17 +351,20 @@ async function handleSend() {
   if (!question || streaming.value) return
   draftQuestion.value = ''
 
+  const nowIso = new Date().toISOString()
   const userMsg = reactive({
     localId: `u_${localSeq++}`,
     id: null,
     role: 'user',
-    content: question
+    content: question,
+    createdAt: nowIso
   })
   const assistantMsg = reactive({
     localId: `a_${localSeq++}`,
     id: null,
     role: 'assistant',
     content: '',
+    createdAt: null,
     resultTable: null,
     references: [],
     mediaAttachments: [],
@@ -351,6 +394,7 @@ async function handleSend() {
       assistantMsg.streaming = false
       assistantMsg.stageText = ''
       assistantMsg.errorMsg = errMsg || '请求中断'
+      if (!assistantMsg.createdAt) assistantMsg.createdAt = new Date().toISOString()
       streaming.value = false
       scrollToBottom()
     }
@@ -395,12 +439,14 @@ function handleSseEvent(targetMsg, eventName, payload) {
     targetMsg.streaming = false
     targetMsg.stageText = ''
     targetMsg.errorMsg = payload.message || '查询失败'
+    if (!targetMsg.createdAt) targetMsg.createdAt = new Date().toISOString()
     streaming.value = false
   } else if (eventName === 'done' && payload) {
     targetMsg.streaming = false
     targetMsg.stageText = ''
     if (payload.messageId) targetMsg.id = payload.messageId
     if (payload.elapsedMs) targetMsg.elapsedMs = payload.elapsedMs
+    targetMsg.createdAt = payload.createdAt || new Date().toISOString()
     streaming.value = false
     emit('message-completed')
   }
@@ -487,6 +533,43 @@ function formatRefLabel(refItem) {
 function formatElapsed(ms) {
   if (!ms || ms < 1000) return `${ms || 0}ms`
   return `${(ms / 1000).toFixed(1)}s`
+}
+
+function parseMsgDate(value) {
+  if (!value) return null
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value
+  if (typeof value === 'number') {
+    const ms = value < 1e12 ? value * 1000 : value
+    const d = new Date(ms)
+    return Number.isNaN(d.getTime()) ? null : d
+  }
+  const str = String(value).trim()
+  if (!str) return null
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(str) ? str.replace(' ', 'T') : str
+  const d = new Date(normalized)
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
+function pad2(n) {
+  return String(n).padStart(2, '0')
+}
+
+function formatFullTime(value) {
+  const d = parseMsgDate(value)
+  if (!d) return typeof value === 'string' ? value : ''
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
+}
+
+function formatMsgTime(value) {
+  const d = parseMsgDate(value)
+  if (!d) return typeof value === 'string' ? value : ''
+  const now = new Date()
+  const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+  const sameYear = d.getFullYear() === now.getFullYear()
+  const sameDay = sameYear && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
+  if (sameDay) return hm
+  const md = `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+  return sameYear ? `${md} ${hm}` : `${d.getFullYear()}-${md} ${hm}`
 }
 
 function handleBodyWheel(e) {
@@ -631,10 +714,25 @@ defineExpose({ resetPanel })
   justify-content: flex-start;
 }
 
+.user-msg-wrap {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 10px;
+  max-width: 84%;
+}
+
+.user-msg-time {
+  align-self: flex-end;
+  margin-bottom: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .user-bubble {
-  max-width: 76%;
+  min-width: 0;
   padding: 10px 15px;
-  border-radius: 12px 12px 4px 12px;
+  border-radius: 12px 4px 12px 12px;
   background: linear-gradient(135deg, #276ef1 0%, #1d63ed 100%);
   color: #ffffff;
   font-size: var(--wxb-font-base);
@@ -642,6 +740,23 @@ defineExpose({ resetPanel })
   white-space: pre-wrap;
   word-break: break-word;
   box-shadow: 0 3px 10px rgba(29, 99, 237, 0.22);
+}
+
+.user-msg-avatar {
+  flex-shrink: 0;
+  margin-top: 2px;
+  border: 1.5px solid var(--wxb-primary-border);
+  background: var(--wxb-primary-soft);
+  color: var(--wxb-primary);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(29, 99, 237, 0.12);
+}
+
+.msg-time {
+  font-size: 11px;
+  color: var(--wxb-text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .assistant-card {
@@ -745,6 +860,18 @@ defineExpose({ resetPanel })
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+}
+
+.assistant-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.meta-dot {
+  color: var(--wxb-text-muted);
+  font-size: 12px;
 }
 
 .elapsed-tag {
@@ -821,6 +948,10 @@ defineExpose({ resetPanel })
 @media (max-width: 680px) {
   .prompt-grid {
     grid-template-columns: 1fr;
+  }
+
+  .user-msg-wrap {
+    max-width: 100%;
   }
 
   .composer-hint {

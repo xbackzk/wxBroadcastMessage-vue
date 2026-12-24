@@ -12,6 +12,10 @@ export function verifyAiReplyRule(groupId) {
   return request({ url: `/v1/groups/${groupId}/ai-reply-rule/verify`, method: 'post' })
 }
 
+export function listAiReplyBindingUsers() {
+  return request({ url: '/v1/ai-reply/binding-users', method: 'get' })
+}
+
 export function listAiReplyPrivateTargets() {
   return request({ url: '/v1/ai-reply/private-targets', method: 'get' })
 }

@@ -4,6 +4,10 @@ export function listUsers(params) {
   return request({ url: '/v1/users', method: 'get', params })
 }
 
+export function listAiChatUsers() {
+  return request({ url: '/v1/users/aichat-users', method: 'get' })
+}
+
 export function createUser(data) {
   return request({ url: '/v1/users', method: 'post', data })
 }

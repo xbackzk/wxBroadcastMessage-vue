@@ -4,7 +4,7 @@ import { getToken } from '@/utils/storage'
 /** 查询当前用户历史对话会话列表 */
 export function listChatSessions() {
   return request({
-    url: '/api/v1/chat/sessions',
+    url: '/v1/chat/sessions',
     method: 'get'
   })
 }
@@ -12,7 +12,7 @@ export function listChatSessions() {
 /** 删除指定会话 */
 export function deleteChatSession(sessionId) {
   return request({
-    url: `/api/v1/chat/sessions/${sessionId}`,
+    url: `/v1/chat/sessions/${sessionId}`,
     method: 'delete'
   })
 }
@@ -20,7 +20,7 @@ export function deleteChatSession(sessionId) {
 /** 获取会话下的历史消息列表 */
 export function listChatMessages(sessionId) {
   return request({
-    url: `/api/v1/chat/sessions/${sessionId}/messages`,
+    url: `/v1/chat/sessions/${sessionId}/messages`,
     method: 'get'
   })
 }
@@ -28,7 +28,7 @@ export function listChatMessages(sessionId) {
 /** 提交点赞/点踩反馈 */
 export function submitChatFeedback(data) {
   return request({
-    url: '/api/v1/chat/feedback',
+    url: '/v1/chat/feedback',
     method: 'post',
     data
   })
@@ -42,7 +42,7 @@ export async function exportChatTable(messageId) {
   if (token) {
     headers.Authorization = `Bearer ${token}`
   }
-  const response = await fetch(`${baseApi}/api/v1/chat/messages/${messageId}/export`, {
+  const response = await fetch(`${baseApi}/v1/chat/messages/${messageId}/export`, {
     method: 'POST',
     headers
   })
@@ -68,7 +68,7 @@ export async function exportChatTable(messageId) {
 
 /** 发起流式对话（使用 fetch + ReadableStream 携带 Bearer Token） */
 export async function streamAiChat(options) {
-  const url = `${getAiApiBaseUrl()}/api/v1/chat/stream`
+  const url = `${getAiApiBaseUrl()}/v1/chat/stream`
   const token = getToken()
   const headers = {
     'Content-Type': 'application/json; charset=UTF-8'
