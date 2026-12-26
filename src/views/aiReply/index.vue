@@ -31,7 +31,7 @@
             </button>
           </div>
           <div class="ai-header-actions">
-            <el-button icon="Refresh" :loading="loading" @click="refresh">刷新</el-button>
+            <el-button icon="Refresh" :loading="refreshLoading" @click="refresh">刷新</el-button>
           </div>
         </div>
       </template>
@@ -139,9 +139,9 @@
               />
             </div>
             <div class="rule-selector-actions">
-              <el-button icon="Search" :disabled="!currentRuleTargetId" :loading="loading" @click="loadRule">加载规则</el-button>
+              <el-button icon="Search" :disabled="!currentRuleTargetId" :loading="ruleLoading" @click="loadRule">加载规则</el-button>
               <el-button icon="CircleCheck" :disabled="!currentRuleTargetId" :loading="verifying" @click="verifyRule">校验配置</el-button>
-              <el-button type="primary" :loading="saving" :disabled="!currentRuleTargetId || readOnly" @click="saveRule">保存规则</el-button>
+              <el-button type="primary" :loading="saving" :disabled="!ruleReady || readOnly || saving" @click="saveRule">保存规则</el-button>
             </div>
           </div>
 
@@ -159,7 +159,7 @@
               class="rule-hint"
             />
 
-            <el-form v-loading="loading" label-position="top" class="rule-form" :disabled="readOnly">
+            <el-form v-loading="ruleLoading" label-position="top" class="rule-form" :disabled="readOnly || !ruleReady || saving">
               <div class="rule-top-grid">
                 <section class="rule-card">
                   <div class="rule-card-head">
@@ -313,7 +313,7 @@
         <el-descriptions-item label="知识范围">{{ detail.job.knowledge_profile_code }}</el-descriptions-item>
         <el-descriptions-item label="问题" :span="2">{{ detail.job.question_text }}</el-descriptions-item>
         <el-descriptions-item label="生成的答案" :span="2">{{ fmtText(detail.job.answer_text) }}</el-descriptions-item>
-        <el-descriptions-item label="引用" :span="2">{{ fmtText(detail.job.references_json) }}</el-descriptions-item>
+        <el-descriptions-item label="引用" :span="2">{{ fmtReferences(detail.job.references_json) }}</el-descriptions-item>
         <el-descriptions-item label="错误码">{{ fmtText(detail.job.last_error_code) }}</el-descriptions-item>
         <el-descriptions-item label="错误信息">{{ fmtText(detail.job.last_error_message) }}</el-descriptions-item>
         <el-descriptions-item label="模型 / 耗时">{{ fmtText(detail.job.model_name) }} / {{ fmtText(detail.job.ai_elapsed_ms) }} ms</el-descriptions-item>
@@ -444,6 +444,7 @@ const readOnly = computed(() => store.isReadOnly)
 const isAdmin = computed(() => store.isAdmin)
 const tab = ref('jobs')
 const loading = ref(false)
+const ruleLoading = ref(false)
 const saving = ref(false)
 const verifying = ref(false)
 const groups = ref([])
@@ -463,15 +464,37 @@ const detail = reactive({ visible: false, job: {}, events: [] })
 const review = reactive({ visible: false, id: null, answer: '', note: '' })
 const resolve = reactive({ visible: false, id: null, resolution: 'MARK_SENT', note: '' })
 const privateForm = reactive({ visible: false, accountId: null, displayName: '', consoleUserId: null, enabled: true, remark: '' })
+const loadedRuleTarget = ref('')
+let ruleRequestVersion = 0
+let verifyRequestVersion = 0
 
+const refreshLoading = computed(() => tab.value === 'rule' ? ruleLoading.value : loading.value)
 const hasJobFilter = computed(() => Boolean(query.group_id || query.state || query.trigger_type))
 const currentRuleTargetId = computed(() => ruleType.value === 'GROUP' ? ruleGroupId.value : privateTargetId.value)
+const currentRuleTargetKey = computed(() => ruleTargetKey(ruleType.value, currentRuleTargetId.value))
+const ruleReady = computed(() => Boolean(currentRuleTargetId.value)
+  && loadedRuleTarget.value === currentRuleTargetKey.value && !ruleLoading.value)
 const keywordCount = computed(() =>
   form.keywordsText
     .split('\n')
     .map((item) => item.trim())
     .filter(Boolean).length
 )
+
+function ruleTargetKey(type, id) {
+  return id ? `${type}:${id}` : ''
+}
+
+function fmtReferences(value) {
+  if (!value || typeof value !== 'string') return fmtText(value)
+  try {
+    const metadata = JSON.parse(value)
+    const references = Array.isArray(metadata) ? metadata : metadata.references
+    return references?.length ? JSON.stringify(references) : '-'
+  } catch {
+    return fmtText(value)
+  }
+}
 
 function defaultRule() {
   return {
@@ -534,11 +557,22 @@ function resetJobFilters() {
 }
 
 async function loadRule() {
+  const requestVersion = ++ruleRequestVersion
+  verifyRequestVersion += 1
+  verifyResult.value = null
+  verifying.value = false
+  const type = ruleType.value
   const id = currentRuleTargetId.value
-  if (!id) return
-  loading.value = true
+  const target = ruleTargetKey(type, id)
+  loadedRuleTarget.value = ''
+  if (!id) {
+    ruleLoading.value = false
+    return
+  }
+  ruleLoading.value = true
   try {
-    const data = ruleType.value === 'GROUP' ? await getAiReplyRule(id) : await getAiReplyPrivateRule(id)
+    const data = type === 'GROUP' ? await getAiReplyRule(id) : await getAiReplyPrivateRule(id)
+    if (requestVersion !== ruleRequestVersion || target !== currentRuleTargetKey.value) return
     Object.assign(rule, data || {})
     Object.assign(form, defaultRule(), {
       enabled: !!data?.enabled, keyword_enabled: !!data?.keyword_enabled, mention_enabled: false,
@@ -553,13 +587,24 @@ async function loadRule() {
       review_ttl_seconds: data?.review_ttl_seconds ?? 1800,
       max_answer_chars: data?.max_answer_chars ?? 500
     })
+    loadedRuleTarget.value = target
     verifyResult.value = null
   } finally {
-    loading.value = false
+    if (requestVersion === ruleRequestVersion) ruleLoading.value = false
   }
 }
 
 async function saveRule() {
+  const type = ruleType.value
+  const id = currentRuleTargetId.value
+  const target = ruleTargetKey(type, id)
+  if (!id || ruleLoading.value || loadedRuleTarget.value !== target) {
+    ElMessage.warning('请等待当前目标的规则加载完成')
+    return
+  }
+  verifyRequestVersion += 1
+  verifyResult.value = null
+  verifying.value = false
   saving.value = true
   try {
     const payload = {
@@ -572,27 +617,35 @@ async function saveRule() {
       generation_deadline_seconds: form.generation_deadline_seconds, answer_ttl_seconds: form.answer_ttl_seconds,
       review_ttl_seconds: form.review_ttl_seconds, max_answer_chars: form.max_answer_chars
     }
-    const saved = ruleType.value === 'GROUP'
-      ? await saveAiReplyRule(ruleGroupId.value, payload)
-      : await saveAiReplyPrivateRule(privateTargetId.value, payload)
-    Object.assign(rule, saved || {})
-    ElMessage.success('规则已保存')
-    await loadRule()
+    const saved = type === 'GROUP'
+      ? await saveAiReplyRule(id, payload)
+      : await saveAiReplyPrivateRule(id, payload)
+    if (target === currentRuleTargetKey.value) {
+      Object.assign(rule, saved || {})
+      ElMessage.success('规则已保存')
+      await loadRule()
+    } else {
+      ElMessage.success('原目标规则已保存')
+    }
   } finally {
     saving.value = false
   }
 }
 
 async function verifyRule() {
+  const type = ruleType.value
   const id = currentRuleTargetId.value
   if (!id) return
+  const target = ruleTargetKey(type, id)
+  const requestVersion = ++verifyRequestVersion
   verifying.value = true
   try {
-    verifyResult.value = ruleType.value === 'GROUP'
-      ? await verifyAiReplyRule(id)
-      : await verifyAiReplyPrivateRule(id)
+    const result = type === 'GROUP' ? await verifyAiReplyRule(id) : await verifyAiReplyPrivateRule(id)
+    if (requestVersion === verifyRequestVersion && target === currentRuleTargetKey.value) {
+      verifyResult.value = result
+    }
   } finally {
-    verifying.value = false
+    if (requestVersion === verifyRequestVersion) verifying.value = false
   }
 }
 
@@ -601,7 +654,7 @@ async function onRuleTypeChange() {
   if (ruleType.value === 'PRIVATE' && !privateTargetId.value && privateTargets.value.length) {
     privateTargetId.value = privateTargets.value[0].id
   }
-  if (currentRuleTargetId.value) await loadRule()
+  await loadRule()
 }
 
 function openPrivateForm() {

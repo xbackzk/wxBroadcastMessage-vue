@@ -413,6 +413,9 @@ function openEventDetail(row) {
   Object.assign(eventDetail, { visible: true, row })
 }
 let timer = null
+let disposed = false
+let ticking = false
+let refreshNow = false
 
 const resolveInfoItems = computed(() => {
   if (!resolve.row) return []
@@ -585,20 +588,57 @@ watch(tab, (name) => {
   else loadEvents()
 })
 
-/** 活动还在跑、或者时间线开着自动刷新时，每 5 秒拉一次，页面不用手动刷新 */
+function scheduleTick(delay = null) {
+  if (disposed || CAMPAIGN_FINISHED.includes(summary.value?.state)) return
+  clearTimeout(timer)
+  timer = setTimeout(tick, delay ?? (document.hidden ? 15000 : 5000))
+}
+
 async function tick() {
-  const state = summary.value?.state
-  if (state === 'RUNNING' || (tab.value === 'events' && eventQuery.follow)) await refresh()
-  else await loadDetail()
+  if (ticking) {
+    refreshNow = true
+    return
+  }
+  if (disposed || CAMPAIGN_FINISHED.includes(summary.value?.state)) return
+  clearTimeout(timer)
+  timer = null
+  ticking = true
+  try {
+    const state = summary.value?.state
+    if (state === 'RUNNING' || (tab.value === 'events' && eventQuery.follow)) await refresh()
+    else await loadDetail()
+  } finally {
+    ticking = false
+    const immediate = refreshNow
+    refreshNow = false
+    scheduleTick(immediate ? 0 : null)
+  }
+}
+
+function onVisibilityChange() {
+  if (document.hidden || disposed || CAMPAIGN_FINISHED.includes(summary.value?.state)) return
+  if (ticking) {
+    refreshNow = true
+    return
+  }
+  scheduleTick(0)
 }
 
 onMounted(async () => {
-  await loadDetail()
-  await loadVisits()
-  timer = setInterval(tick, 5000)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  try {
+    await loadDetail()
+    await loadVisits()
+  } finally {
+    scheduleTick()
+  }
 })
 
-onBeforeUnmount(() => clearInterval(timer))
+onBeforeUnmount(() => {
+  disposed = true
+  clearTimeout(timer)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+})
 </script>
 
 <style scoped>

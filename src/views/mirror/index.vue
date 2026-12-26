@@ -75,6 +75,7 @@ import { listGroups } from '@/api/group'
 import { useDevices } from '@/composables/useDevices'
 import { createConsoleSocket } from '@/utils/consoleSocket'
 import { pollCommand } from '@/utils/command'
+import { mergeMessages } from '@/utils/mergeMessages'
 import AppPageCard from '@/components/common/AppPageCard.vue'
 import DeviceSelector from '@/components/common/DeviceSelector.vue'
 import ChatFeed from '@/components/common/ChatFeed.vue'
@@ -96,27 +97,6 @@ let listSig = ''
 /** 群聊标题是“群名(人数)”，去掉人数才是台账里的群名 */
 function titleName(title) {
   return String(title).replace(/\(\d+\)$/, '')
-}
-
-/**
- * 把一份新的聊天快照并进页面上的消息：上翻拿到的快照把新出现的消息插到最前面；
- * 普通快照按重叠的那条接在后面，重叠点之后的旧内容换成新的；完全对不上就当换了页面，整份替换。
- */
-function mergeMessages(current, incoming, older) {
-  const keyOf = (m) => `${m.direction}|${m.type}|${m.text || m.file_name || ''}`
-  if (!current.length) return incoming
-  if (older) {
-    const overlap = incoming.findIndex((m) => current.some((c) => keyOf(c) === keyOf(m)))
-    return [...(overlap < 0 ? incoming : incoming.slice(0, overlap)), ...current]
-  }
-  let last = -1
-  incoming.forEach((m, i) => {
-    if (current.some((c) => keyOf(c) === keyOf(m))) last = i
-  })
-  if (last < 0) return incoming
-  const anchor = keyOf(incoming[last])
-  const index = current.findIndex((c) => keyOf(c) === anchor)
-  return [...current.slice(0, index + 1), ...incoming.slice(last + 1)]
 }
 
 function onText(message) {
