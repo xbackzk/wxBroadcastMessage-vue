@@ -32,7 +32,9 @@ export function cancelCampaign(id, reason) {
   return request({ url: `/v1/campaigns/${id}/cancel`, method: 'post', data: { reason } })
 }
 
-/** 人工裁决一个发送对：action 是 MARK_SENT / REQUEUE / REQUEUE_FILE / DISMISS */
-export function resolveDelivery(id, action, note) {
-  return request({ url: `/v1/deliveries/${id}/manual-resolution`, method: 'post', data: { action, note } })
+/** 人工裁决一个发送对；fileId 仅用于指定发送结果不确定的附件。 */
+export function resolveDelivery(id, action, note, fileId) {
+  const data = { action, note }
+  if (fileId !== undefined) data.file_id = fileId
+  return request({ url: `/v1/deliveries/${id}/manual-resolution`, method: 'post', data })
 }

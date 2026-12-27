@@ -231,7 +231,7 @@
             </el-table-column>
             <el-table-column label="文件" min-width="130" align="center">
               <template #default="{ row }">
-                {{ row.files.map((f) => DELIVERY_FILE[f.status] || f.status).join('、') || '—' }}
+                {{ row.files.map((f) => `#${f.seq} ${DELIVERY_FILE[f.status] || f.status}`).join('、') || '—' }}
               </template>
             </el-table-column>
             <el-table-column prop="delivery.attempts" label="尝试" min-width="90" align="center" />
@@ -320,7 +320,7 @@
       <template v-if="resolve.row">
         <KeyValueGrid :items="resolveInfoItems" style="margin-bottom: 14px" />
         <el-radio-group v-model="resolve.action" class="resolve-options">
-          <el-radio v-for="option in resolveOptions" :key="option.action" :value="option.action" :disabled="option.disabled" border>
+            <el-radio v-for="option in resolveOptions" :key="option.value" :value="option.value" :disabled="option.disabled" border>
             <span class="resolve-title">{{ option.title }}</span>
           </el-radio>
         </el-radio-group>
@@ -547,16 +547,31 @@ async function cancel() {
   await refresh()
 }
 
-const resolveOptions = computed(() => resolveOptionsFor(resolve.row?.delivery.status))
+const resolveOptions = computed(() => resolveOptionsFor(resolve.row))
 
-/** 四个裁决动作哪些能选，按当前状态先在前端挡一道，后端还会再核一遍 */
-function resolveOptionsFor(status) {
-  return [
-    { action: 'MARK_SENT', title: '其实都发成功了', disabled: false },
-    { action: 'REQUEUE', title: '文字没发出去，文字和文件一起重排', disabled: TEXT_ALREADY_SENT.includes(status) },
-    { action: 'REQUEUE_FILE', title: '文字已发出，只补发文件', disabled: TEXT_NOT_SENT.includes(status) },
-    { action: 'DISMISS', title: '这一对不发了', disabled: false }
+/** 按当前状态和附件序号列出裁决，后端会锁定访问并重新核对附件状态。 */
+function resolveOptionsFor(row) {
+  if (!row) return []
+  const status = row.delivery.status
+  const fileUncertain = status === 'UNCERTAIN' && row.delivery.last_error_code === 'FILE_SEND_UNCERTAIN'
+  const textUncertain = status === 'UNCERTAIN' && row.delivery.last_error_code === 'TEXT_SEND_UNCERTAIN'
+  const options = [
+    { value: 'MARK_SENT', title: '文字和所有附件都已发出', disabled: false },
+    { value: 'REQUEUE', title: '文字没发出，文字和文件一起重排', disabled: TEXT_ALREADY_SENT.includes(status) || status === 'UNCERTAIN' && !textUncertain },
+    ...(!fileUncertain ? [{ value: 'REQUEUE_FILE', title: '文字已发出，只补发文件', disabled: TEXT_NOT_SENT.includes(status) }] : []),
+    { value: 'DISMISS', title: '这一对不再发送', disabled: false }
   ]
+  if (fileUncertain) {
+    const uncertain = row.files.filter((file) => file.status === 'UNCERTAIN')
+    if (uncertain.length === 1) {
+      const file = uncertain[0]
+        options.push({ value: `REQUEUE_FILE:${file.id}`, title: `文字已发；第 ${file.seq} 个附件未发，补发该附件和后续待发附件`, disabled: false })
+      if (row.files.some((item) => item.id !== file.id && item.status === 'PENDING')) {
+          options.push({ value: `REQUEUE_REMAINING_FILES:${file.id}`, title: `第 ${file.seq} 个附件已发，只补其余待发附件`, disabled: false })
+      }
+    }
+  }
+  return options
 }
 
 function openResolve(row) {
@@ -566,7 +581,8 @@ function openResolve(row) {
 async function submitResolve() {
   resolve.saving = true
   try {
-    await resolveDelivery(resolve.row.delivery.id, resolve.action, resolve.note.trim())
+    const [action, fileId] = resolve.action.split(':')
+    await resolveDelivery(resolve.row.delivery.id, action, resolve.note.trim(), fileId ? Number(fileId) : undefined)
     resolve.visible = false
     ElMessage.success('已裁决')
     await refresh()
